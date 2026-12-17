@@ -1,3 +1,150 @@
+# Release 2027.3 (2026-12-17)
+
+## Upgrade notes
+
+- Please follow the documented [upgrade procedure](https://docs.inmanta.com/community/latest/administrators/upgrading_the_orchestrator.html)
+- Ensure the database is backed up before executing an upgrade.
+
+## Inmanta-core: release 21.0.0 (2026-12-17)
+
+### New features
+
+- A resource that belongs to a non-shared resource set can now require a resource from another non-shared resource set.
+- Add `Reference.reference_id`, to identify a lazy reference in a handler without resolving it.
+- Add lazy references, a resource field annotated with `Reference` gets its references unresolved in the handler.
+
+### Improvements
+
+- The agents install the code of the inmanta modules the same way as the compiler. They install the package installed modules with pip, at the version that the compiler used. They rebuild the editable installed modules as python packages and install those in editable mode. This includes the 'helper' modules that only provide python code to the handlers of other modules, and the extras that the project selects for a module in its `requirements.txt`, e.g. `inmanta-module-mymod[feature]`. ([#10513](https://github.com/inmanta/inmanta-core/issues/10513))
+- Add the `trim_end_interval_to_current_time` parameter to `GET /api/v2/metrics`. Together with `round_timestamps`, it makes the last time window end at the current time, if the rounding of the end_interval would result in a time in the future. ([#10639](https://github.com/inmanta/inmanta-core/issues/10639))
+- Speed up API calls with a large request body. ([#10728](https://github.com/inmanta/inmanta-core/issues/10728))
+- Speed up dict path lookups in compiles of large models. ([#10728](https://github.com/inmanta/inmanta-core/issues/10728))
+- Speed up the export of large models and log ignored resources as one line per resource type, with the per-resource line only at trace level. ([#10728](https://github.com/inmanta/inmanta-core/issues/10728))
+- Speed up authorization of API calls with a large request body. ([#10728](https://github.com/inmanta/inmanta-core/issues/10728))
+- Speed up the compilation of large models. ([#10728](https://github.com/inmanta/inmanta-core/issues/10728))
+- Speed up validating dict and list values, and other union types, in the compiler. ([#10728](https://github.com/inmanta/inmanta-core/issues/10728))
+- A discovery handler reports its discovered resources to the server in batches of 1000. Set the `discovered_resources_batch_size` class attribute on the handler to use smaller batches when the discovered resources are large. `discover_resources` can also return an iterable of (resource id, attributes) pairs, such as a generator, which the handler reads one batch at a time. ([#11259](https://github.com/inmanta/inmanta-core/issues/11259))
+- Speed up the JSON encoding of API requests and responses.
+- `POST /api/v2/deploy_filtered`, `POST /api/v2/dryrun_filtered` and the GraphQL `resources` and `resourceIdsByModelVersion` queries return a clearer error, naming `modelVersion` or `isOrphan`, when another filter field also selects the model version.
+- The server rejects a full or a partial export when the new model version has a cycle in its requires relationships of the resources.
+- Add `inmanta.util.to_json` and `inmanta.util.to_jsonable`, so modules can move to them now. The other json encoders are deprecated in ISO10.
+
+### Upgrade notes
+
+- `GET /api/v1/version`, `GET /api/v1/version/<id>` and `POST /api/v1/version/<id>` no longer return the `undeployable` and `skipped_for_undeployable` fields of a version. ([#10277](https://github.com/inmanta/inmanta-core/issues/10277))
+- Run a full export right after the upgrade if the project selects extras of an inmanta module in its
+  `requirements.txt`. Until then, partial exports fail.
+- Exporting a project fails if one of its modules is installed in editable mode and has no `pyproject.toml`. Add the
+  `pyproject.toml` that `inmanta module create` generates to such a module.
+- Partial exports check every inmanta module that the model uses, including the 'helper' modules. The partial
+  export fails if such a module changed since the base version, or if the project selects other extras for it. If
+  the change is compatible with the deployed resources, use `inmanta export --allow-handler-code-update`. ([#10513](https://github.com/inmanta/inmanta-core/issues/10513))
+- The `inmanta module v1tov2`, `inmanta module freeze`, `inmanta module status`, `inmanta module push` and `inmanta module create --v1` commands are removed. `inmanta module add` no longer accepts `--v2`: drop it from your scripts. Python code that calls `ModuleTool.create` must pass `no_input` as a keyword argument, and code that calls `ModuleTool.add` must not pass `v2`. ([#10514](https://github.com/inmanta/inmanta-core/issues/10514))
+- V1 modules (modules with a `module.yml` file) are no longer supported. Convert them to V2 modules with `inmanta module v1tov2` from ISO9 or older, or inmanta-core 20 or older, before upgrading. The `modulepath`, `repo` and `install_mode` options of the `project.yml` file can be removed: use the `pip` section to configure package indexes and pre-releases. A relative `downloadpath` is resolved relative to the project directory instead of the current working directory. Module test suites need pytest-inmanta 5 or newer. ([#10514](https://github.com/inmanta/inmanta-core/issues/10514))
+- The `limit` parameter of the v2 API endpoints and of `GET /api/v1/version`, `GET /api/v1/compilereport`, `GET /api/v1/agentproc` and `GET /api/v1/agent` must be at least 1: a request with a lower limit gets a 400 error instead of every result. To get every result, fetch the results page by page: follow `links.next` on the v2 endpoints, or use the `start` parameter of the v1 calls. Without a limit, `GET /api/v2/resource_actions` returns the 1000 newest resource actions instead of all of them: follow `links.next` for older ones. The `log_limit` parameter of `GET /api/v1/resource/<id>` defaults to 1000 instead of no limit and must be between 1 and 1000. The `first` and `last` arguments of the GraphQL `environments`, `notifications` and `resources` queries accept at most 1000 results. A query that asks for more returns an error. A `first` or `last` below 1 also returns an error: use `first: 1` to read only `totalCount`. `inmanta-cli action-log` shows at most the 1000 most recent resource actions, and says so when it reaches that limit. ([#11158](https://github.com/inmanta/inmanta-core/issues/11158))
+- The OpenAPI documentation served by `GET /api/v2/docs` is now OpenAPI 3.1. It keeps pydantic's validation constraints, documents nullable fields with `anyOf` and `null`, and no longer turns enum values into strings. If you generate API clients or validate requests from this documentation, make sure your tooling supports OpenAPI 3.1. ([#11189](https://github.com/inmanta/inmanta-core/issues/11189))
+- The `idempotent` argument of `POST /api/v1/environment_auth` and `POST /api/v2/environment_auth` has been removed. A request that still passes it is rejected with status code 400. These endpoints always return a token that is registered in the token registry, can be revoked and expires according to the signing configuration, or the `expire` argument of the v2 endpoint. Idempotent tokens created before the upgrade remain valid until the JWT signing key is rotated. ([inmanta/inmanta-service-orchestrator#668](https://github.com/inmanta/inmanta-service-orchestrator/issues/668))
+- The `POST /api/v1/environment_auth` and `POST /api/v2/environment_auth` endpoints refuse to create tokens for client type agent, and the --agent option was removed from `inmanta-cli token create`. ([inmanta/inmanta-service-orchestrator#668](https://github.com/inmanta/inmanta-service-orchestrator/issues/668))
+- Bump OPA version to v1.23.3
+- Handler log calls with positional arguments, such as `ctx.info("Created %s", path)`, now fail type checking. They already failed at runtime. Use named placeholders: `ctx.info("Created %(path)s", path=path)`. A message that escaped a percent sign as `%%` without keyword arguments now shows `%%`.
+- Inmanta now encodes JSON the way pydantic does, for the API, handler logs, `inmanta export -j` and the JSON values it stores in the database:
+
+- UTC timestamps are written as `2026-01-01T12:00:00Z` instead of `2026-01-01T12:00:00.000000+00:00`, enums by value instead of by name, and NaN as `null`.
+- A timestamp without a timezone is written without an offset, instead of as UTC (API) or local time (database). Use timezone-aware timestamps. Values stored in the database before the upgrade keep their format.
+- The `server.tz_aware_timestamps` option is removed.
+- The deprecated json encoders, see the deprecation notes, write this new format too.
+- A resource field whose type annotation mentions `Reference` now gets its references unresolved in the handler: check existing resource classes for such annotations, and either read the value with `references.get_value()` in the handler (in `read_resource` when the handler reads the field back) or remove `Reference` from the annotation. A field annotation that can not be evaluated (e.g. a name only imported under `typing.TYPE_CHECKING`) now fails the export. The agent now rejects a reference in a log argument instead of storing its string representation, and reports a reference the handler didn't resolve in a change as null: a handler that fails with "is a reference, it can not be serialized" must log the value of the reference instead.
+- The `get_agents` API endpoint no longer returns the `process_name` and `process_id` fields and no longer supports
+  sorting or filtering on `process_name`. These fields have been empty since agents run in the scheduler.
+- The exporter no longer checks the requires relationships of the resources for cycles. The server performs this
+  check when the model is exported. Exports with `-j` no longer report cycles.
+- With automated database failover, the server now takes up to about 70 seconds, instead of about 10, to shut down when the database stops answering. Lower `database.singleton_lock_check_interval` and `database.singleton_lock_grace_period` as described in the high availability guide.
+
+### Deprecation notes
+
+- Importing a name from a module it moved away from is deprecated and stops working in the next major version. This covers `inmanta.data.model`, `inmanta.data.sqlalchemy`, `inmanta.agent.agent`, `inmanta.server.compilerservice` and the moved names in `inmanta.data`, `inmanta.agent`, `inmanta.deploy.state`, `inmanta.execute.proxy`, `inmanta.plugins` and `inmanta.server.services.environmentservice`. The deprecation warning names the module to import from.
+- The aliases `inmanta.agent.handler.CRUDHandlerGeneric`, `WildDictPath.WILDCARD`, `SyncClient.timeout` and `inmanta.data.PRIMITIVE_SQL_TYPES` are deprecated and will be removed in the next major version. Use `CRUDHandler`, `WildCardValue.WILDCARD_CHARACTER`, `SyncClient.connection_timeout` and `inmanta.types.PRIMITIVE_SQL_TYPES` instead.
+- The `POST /api/v1/environment_auth` API endpoint is deprecated and will be removed in the next major version. Use the `POST /api/v2/environment_auth` endpoint instead.
+- `inmanta.protocol.json_encode`, `inmanta.protocol.common.json_encode`, `inmanta.protocol.common.custom_json_encoder`, `inmanta.util.api_boundary_json_encoder`, `inmanta.util.internal_json_encoder`, `inmanta.data.json_encode` and `inmanta.protocol.openapi.converter.openapi_json_encoder` are deprecated and will be removed in the next major version. They now encode like `inmanta.util.to_json`, so their output follows the new format. Use `inmanta.util.to_json`, or `inmanta.util.to_jsonable` as `json.dumps` default where the text must stay byte for byte the same, e.g. for a hash.
+
+### Bug fixes
+
+- Fixed a race condition in dry runs: a resource that depends on an undefined resource was reported either as `skipped_for_undefined` or with its changes, depending on timing. It is now always reported with its changes or `agent_down` if its agent is paused. If that dryrun fails because of a bad dependency, it will be reported as `modified` with a `Handler failed` message. ([#10277](https://github.com/inmanta/inmanta-core/issues/10277))
+- Fix a 400 returned by API endpoints that accept a list argument via the query string when the list contains exactly one element. ([#10922](https://github.com/inmanta/inmanta-core/issues/10922))
+- Fixed the paging of discovered resources when sorting on agent, resource type or resource id value. ([#11357](https://github.com/inmanta/inmanta-core/issues/11357))
+- Fix dry runs on model versions with many resources overloading the database. ([#8282](https://github.com/inmanta/inmanta-core/issues/8282))
+- Write the compiler output to the compile report in batches, which reduces the database load of a compile.
+- Fixed a bug where a discovery resource that discovered more than 4095 resources failed, and none of the discovered resources were stored. The same error occurred when more than 4095 discovered resources were sent in one call to `POST /api/v2/discovered/`. ([#11259](https://github.com/inmanta/inmanta-core/issues/11259))
+- Log an error, instead of raising an exception, when the server refuses the facts of a deployment.
+- Remove stray backslashes from the `inmanta module release` help text.
+- The plugin code of an editable installed module can use relative imports (e.g. `from . import helpers`). They
+  work on the agent the same way as in the compiler.
+- Fixed a race condition where an agent that was paused while idle still deployed one more resource for the next version or a deploy timer.
+- Fixed REST API calls with non-ASCII characters in a query parameter, such as `filter.name=École`. The server decoded these characters wrongly, so the filter matched nothing and paging links past such a value returned the wrong page. A query parameter that isn't valid UTF-8 gets a 400 response.
+- The server no longer shuts down when a single database singleton lock check is slow. The new `database.singleton_lock_check_interval` and `database.singleton_lock_grace_period` options set how often the lock is checked and how long the checks may stay unanswered.
+
+## Inmanta-ui: release 6.2.3 (2026-12-17)
+
+No changelog entries.
+
+## Web-console: release 5.0.0 (2026-12-17)
+
+### New features
+
+- The service catalog groups services and shows their title, icon and a one-line description from the entity annotations. ([#7626](https://github.com/inmanta/web-console/issues/7626))
+- The environment settings page is redesigned, with cards on the Environment tab, and categories, search and a review before saving on the Configuration tab. ([#7945](https://github.com/inmanta/web-console/issues/7945))
+- The Instance Composer has a new canvas that no longer needs the licensed JointJS+ library, with clearer cards, an Arrange action, and existing instances that can be removed from the canvas or staged for deletion.
+
+### Improvements
+
+- The status sort menu on the resources page now shows a sort icon for every status, like the other table columns. ([#7599](https://github.com/inmanta/web-console/issues/7599))
+- Services show their title in page titles, forms and dialogs. ([#7625](https://github.com/inmanta/web-console/issues/7625))
+- The Compliance Check and Desired State Compare pages list the resources by status, with the diff of the selected one as an attribute table next to the list. ([#7658](https://github.com/inmanta/web-console/issues/7658))
+- Add a Reset Filters button to the empty table view when a filter is set. ([#7702](https://github.com/inmanta/web-console/issues/7702))
+- Move the Notification Center filters into the filter side panel, like the other pages. ([#7704](https://github.com/inmanta/web-console/issues/7704))
+- Dropdowns you can type in clear unpicked text when you click away, and the inter-service relation picker shows what you picked. ([#7768](https://github.com/inmanta/web-console/issues/7768))
+- The Instance Composer no longer polls the inventory every 5 seconds; it fetches it each time the palette's Inventory tab opens. ([#7880](https://github.com/inmanta/web-console/issues/7880))
+- The Instance Composer names services by their title, like the service catalog, with the technical name next to it in the palette and details panel. ([#7923](https://github.com/inmanta/web-console/issues/7923))
+- Every resource filter drawer now shows the type, value and agent fields in the same order with matching hints. ([#7989](https://github.com/inmanta/web-console/issues/7989))
+- Delete and Destroy work the same on the inventory and the instance details page. ([#8063](https://github.com/inmanta/web-console/issues/8063))
+- The Instance Composer loads the service catalog and the instance once, and no longer polls the catalog. ([#8064](https://github.com/inmanta/web-console/issues/8064))
+- The Desired State, Desired State details, Resources and Discovered Resources pages show their title while loading and on error. ([#8065](https://github.com/inmanta/web-console/issues/8065))
+- The instance details page offers "Show in Composer" only with the composer licence, like the inventory row menu, and no longer disables it for instances that can't be updated. ([#8083](https://github.com/inmanta/web-console/issues/8083))
+- Links that look like buttons, such as "Show Details", the compile report links and an order's instance, are real links, so they can open in a new tab. ([#8182](https://github.com/inmanta/web-console/issues/8182))
+- Menu items that open a page, such as Edit, Duplicate and the Diagnose links, and the "Add instance" split button are real links, so they can open in a new tab. ([#8211](https://github.com/inmanta/web-console/issues/8211))
+- Relation lines in the Instance Composer are curves that are easier to follow on crowded canvases.
+- The diff status icons are bare icons in the status color, also in the resource list group headers.
+- The Compliance Check page shows a bar with how many resources of the dry run are compliant, not compliant or pending, and the diff statuses get icons instead of letters, colored like the bar.
+- The Desired State kebab menus no longer offer a dry run, and a finished dry run with only unmodified resources says it is compliant.
+- Starting a dry run now opens its report on the Compliance Check page.
+- Saving environment settings now shows a toast for success and errors, like the rest of the console.
+
+### Bug fixes
+
+- Errors now show a short message instead of raw HTML or GraphQL output, and the start-up error screen has a Logout button when login is enabled. ([#6448](https://github.com/inmanta/web-console/issues/6448))
+- The Deploy button shows a spinner while a deploy, repair or dry run is starting. ([#7600](https://github.com/inmanta/web-console/issues/7600))
+- The header icons are centered next to the environment selector when logged in. ([#7787](https://github.com/inmanta/web-console/issues/7787))
+- The facts and parameters tables no longer scroll horizontally without reason, and all their rows have the same height. ([#7789](https://github.com/inmanta/web-console/issues/7789))
+- The Expert actions dropdown on the instance details page scrolls when it has many options. ([#7817](https://github.com/inmanta/web-console/issues/7817))
+- A composer that replaces another one is no longer served from the browser's cache. ([#7836](https://github.com/inmanta/web-console/issues/7836))
+- The Instance Composer loads every instance of a service, also when there are more than 1000. ([#7879](https://github.com/inmanta/web-console/issues/7879))
+- The Discovered Resources page now shows the "Show managed resource" link for resources that have a managed counterpart. ([#7899](https://github.com/inmanta/web-console/issues/7899))
+- Clicking the deployment progress bar in the service inventory opens the instance's Resources tab. ([#7900](https://github.com/inmanta/web-console/issues/7900))
+- The tooltips in the Deploy, Repair and Dry run menu now open beside the menu instead of covering the other options. ([#7927](https://github.com/inmanta/web-console/issues/7927))
+- The Instance Composer no longer mixes up two embedded attributes of the same type in the order. ([#7930](https://github.com/inmanta/web-console/issues/7930))
+- The status summary of a resource that never deployed shows "Last deployed: Never" instead of "Invalid Date". ([#7953](https://github.com/inmanta/web-console/issues/7953))
+- Times with milliseconds, such as on the Compile Details timeline, now show the seconds too. ([#7954](https://github.com/inmanta/web-console/issues/7954))
+- Made the order progress bars the same height as the service inventory progress bars. ([#7955](https://github.com/inmanta/web-console/issues/7955))
+- The status icons on the Resources page line up under the Status header in Firefox. ([#7980](https://github.com/inmanta/web-console/issues/7980))
+- The edit form's suggested values can now use attributes that can't be edited, and its subtitle no longer reads like the create form. ([#8006](https://github.com/inmanta/web-console/issues/8006))
+- The Instance Composer's zoom toolbar fits the canvas on narrow windows, leaving out the zoom slider, then the Arrange label, then the zoom percentage when there isn't room. ([#8037](https://github.com/inmanta/web-console/issues/8037))
+- Switching the dry run report on the Compliance Check page no longer makes the page flash. ([#8269](https://github.com/inmanta/web-console/issues/8269))
+- Dragging a card in the Instance Composer no longer moves the relation lines of other cards to different sides.
+- The documentation button in the header no longer adds your login token to the docs.inmanta.com link.
+- Screen readers can now read and use the column headers of the Orders table.
+- Fixed an XSS in the Mermaid error message of the service documentation, and updated glob.
+
+
 # Release 2027.2 (2026-10-22)
 
 ## Upgrade notes
